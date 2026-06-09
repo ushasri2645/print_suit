@@ -1,0 +1,145 @@
+.rootWrapper {
+  min-height: 100%;
+}
+
+.shell {
+  min-height: 100%;
+  padding: 20px;
+  background: linear-gradient(180deg, #f8efe3 0%, #f5f1eb 100%);
+  color: #1f1b17;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.subtitle {
+  margin: 0 0 16px;
+  color: #5f574d;
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field span,
+.result span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #675d52;
+}
+
+.field input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid rgba(51, 40, 29, 0.14);
+  border-radius: 12px;
+  background: #fff;
+  color: #1f1b17;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: #a55d1f;
+  box-shadow: 0 0 0 4px rgba(165, 93, 31, 0.12);
+}
+
+.factorRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.factor,
+.factorActive,
+.primaryButton,
+.fixButton {
+  border: 0;
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.factor,
+.factorActive {
+  padding: 10px 14px;
+}
+
+.factor {
+  background: #efe4d6;
+  color: #5e5143;
+}
+
+.factorActive {
+  background: #1f1b17;
+  color: #fff;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.primaryButton,
+.fixButton {
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #b75b16, #8d4311);
+  color: #fff;
+  box-shadow: 0 10px 20px rgba(141, 67, 17, 0.2);
+}
+
+.primaryButton:disabled,
+.fixButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.error {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(184, 49, 31, 0.1);
+  color: #a43224;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.result div {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(51, 40, 29, 0.08);
+}
+
+.result strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 16px;
+}
+
+@media (max-width: 640px) {
+  .shell {
+    padding: 16px;
+  }
+
+  .result {
+    grid-template-columns: 1fr;
+  }
+}
