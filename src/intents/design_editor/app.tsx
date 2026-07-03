@@ -12,6 +12,7 @@ const PX_PER_INCH = 96;
 const DPI_THRESHOLD = 300;
 const UPSCALE_FACTORS = [2, 4, 8] as const;
 const SUCCESS_MESSAGE_DURATION_MS = 10_000;
+const BLEED_INCHES = 0.125;
 
 type UpscaleFactor = (typeof UPSCALE_FACTORS)[number];
 
@@ -23,6 +24,26 @@ type Dimensions = {
   naturalWidth: number;
   naturalHeight: number;
   imageRef: string;
+};
+
+type BleedIssue = {
+  type: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+};
+
+type BleedScanResult = {
+  pageWidthPx: number;
+  pageHeightPx: number;
+  bleedPx: number;
+  scannedCount: number;
+  unsafeCount: number;
+  elements: BleedIssue[];
+  issues: BleedIssue[];
 };
 
 function getImageElementSize(element: unknown, imageRef: string) {
@@ -125,6 +146,114 @@ function CalculateDPI(
   pagePhysicalWidthInInches: number,
 ) {
   return naturalWidth / ((renderedElementWidthInPixels / pageWidthInPixels) * pagePhysicalWidthInInches);
+}
+
+function calculateBleedLimitPx(
+  pageWidthPx: number,
+  pageHeightPx: number,
+  printWidthIn: number,
+  printHeightIn: number,
+) {
+  const pixelsPerInchX = pageWidthPx / printWidthIn;
+  const pixelsPerInchY = pageHeightPx / printHeightIn;
+  const pixelsPerInch =
+    Number.isFinite(pixelsPerInchX) && Number.isFinite(pixelsPerInchY)
+      ? (pixelsPerInchX + pixelsPerInchY) / 2
+      : PX_PER_INCH;
+
+  return BLEED_INCHES * pixelsPerInch;
+}
+
+function getElementBounds(element: unknown) {
+  const candidate = element as {
+    type?: string;
+    left?: number;
+    top?: number;
+    width?: number;
+    height?: number;
+  };
+
+  if (
+    typeof candidate.left !== "number" ||
+    typeof candidate.top !== "number" ||
+    typeof candidate.width !== "number" ||
+    typeof candidate.height !== "number"
+  ) {
+    return null;
+  }
+
+  return {
+    type: candidate.type || "unknown",
+    left: candidate.left,
+    top: candidate.top,
+    width: candidate.width,
+    height: candidate.height,
+    right: candidate.left + candidate.width,
+    bottom: candidate.top + candidate.height,
+  };
+}
+
+async function scanBleedSafety(
+  printWidthIn: number,
+  printHeightIn: number,
+): Promise<BleedScanResult> {
+  const pageContext = await getCurrentPageContext();
+  if (!pageContext.dimensions) {
+    throw new Error("This design type does not expose fixed page dimensions.");
+  }
+
+  const { width: pageWidthPx, height: pageHeightPx } = pageContext.dimensions;
+  const bleedPx = calculateBleedLimitPx(pageWidthPx, pageHeightPx, printWidthIn, printHeightIn);
+
+  let scannedCount = 0;
+  const elements: BleedIssue[] = [];
+  const issues: BleedIssue[] = [];
+
+  await openDesign({ type: "current_page" }, async (session) => {
+    if (session.page.type !== "absolute") {
+      throw new Error("This design type is not supported for bleed scanning.");
+    }
+
+    for (const element of session.page.elements) {
+      const bounds = getElementBounds(element);
+      if (!bounds) {
+        continue;
+      }
+
+      scannedCount += 1;
+      elements.push(bounds);
+
+      const unsafe =
+        bounds.left < bleedPx ||
+        bounds.right > pageWidthPx - bleedPx ||
+        bounds.top < bleedPx ||
+        bounds.bottom > pageHeightPx - bleedPx;
+
+      if (unsafe) {
+        issues.push(bounds);
+        console.warn("Unsafe text or element detected near the artboard edge", {
+          type: bounds.type,
+          left: bounds.left,
+          top: bounds.top,
+          width: bounds.width,
+          height: bounds.height,
+          right: bounds.right,
+          bottom: bounds.bottom,
+          bleedPx,
+        });
+      }
+    }
+  });
+
+  return {
+    pageWidthPx,
+    pageHeightPx,
+    bleedPx,
+    scannedCount,
+    unsafeCount: issues.length,
+    elements,
+    issues,
+  };
 }
 
 async function Upcale(
@@ -231,6 +360,7 @@ export function App() {
     naturalWidth: number;
     naturalHeight: number;
   } | null>(null);
+  const [bleedResult, setBleedResult] = useState<BleedScanResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   const canRun = !busy && selectedImage.count > 0 && Number(printWidth) > 0 && Number(printHeight) > 0;
@@ -360,6 +490,33 @@ export function App() {
     }
   }
 
+  async function handleBleedScan() {
+    setBusy(true);
+    setError(null);
+
+    try {
+      const scan = await scanBleedSafety(Number(printWidth), Number(printHeight));
+      setBleedResult(scan);
+      setStatus(
+        intl.formatMessage(
+          {
+            defaultMessage:
+              "Bleed scan finished: {unsafeCount} unsafe element(s) found across {scannedCount} scanned items.",
+            description: "Status shown after the bleed scan completes.",
+          },
+          {
+            unsafeCount: scan.unsafeCount,
+            scannedCount: scan.scannedCount,
+          },
+        ),
+      );
+    } catch (message) {
+      setError(message instanceof Error ? message.message : "Could not scan bleed zones.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Box className={styles.rootWrapper} height="full">
       <div className={styles.shell}>
@@ -439,6 +596,23 @@ export function App() {
                 : intl.formatMessage({
                     defaultMessage: "Inspect DPI",
                     description: "Button label to calculate DPI.",
+                  })}
+            </button>
+
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={handleBleedScan}
+              disabled={busy}
+            >
+              {busy
+                ? intl.formatMessage({
+                    defaultMessage: "Scanning...",
+                    description: "Button label while a bleed scan is running.",
+                  })
+                : intl.formatMessage({
+                    defaultMessage: "Scan Bleed",
+                    description: "Button label to scan the page for bleed issues.",
                   })}
             </button>
 
@@ -526,6 +700,160 @@ export function App() {
               </span>
               <strong >{result.projectedDpi.toFixed(1)}</strong>
             </div>
+          </div>
+        ) : null}
+
+        {bleedResult ? (
+          <>
+            <div className={styles.result}>
+              <div>
+                <span>
+                  {intl.formatMessage({
+                    defaultMessage: "Page size",
+                    description: "Metric label for the scanned page dimensions.",
+                  })}
+                </span>
+                <strong>
+                  {bleedResult.pageWidthPx} × {bleedResult.pageHeightPx}px
+                </strong>
+              </div>
+              <div>
+                <span>
+                  {intl.formatMessage({
+                    defaultMessage: "Bleed margin",
+                    description: "Metric label for the bleed margin.",
+                  })}
+                </span>
+                <strong>{bleedResult.bleedPx.toFixed(1)}px</strong>
+              </div>
+              <div>
+                <span>
+                  {intl.formatMessage({
+                    defaultMessage: "Scanned items",
+                    description: "Metric label for number of scanned elements.",
+                  })}
+                </span>
+                <strong>{bleedResult.scannedCount}</strong>
+              </div>
+              <div>
+                <span>
+                  {intl.formatMessage({
+                    defaultMessage: "Unsafe items",
+                    description: "Metric label for number of unsafe elements.",
+                  })}
+                </span>
+                <strong>{bleedResult.unsafeCount}</strong>
+              </div>
+            </div>
+
+            <div className={styles.previewCard}>
+              <div className={styles.previewHeader}>
+                <div>
+                  <span className={styles.previewKicker}>
+                    {intl.formatMessage({
+                      defaultMessage: "Safety preview",
+                      description: "Kicker for the bleed safety preview.",
+                    })}
+                  </span>
+                  <strong>
+                    {intl.formatMessage({
+                      defaultMessage: "Mirrored page outline",
+                      description: "Title for the bleed preview panel.",
+                    })}
+                  </strong>
+                </div>
+                <div className={styles.previewLegend}>
+                  <span className={styles.legendItem}>
+                    <i className={styles.legendPage} />
+                    {intl.formatMessage({
+                      defaultMessage: "Page",
+                      description: "Legend label for the page boundary.",
+                    })}
+                  </span>
+                  <span className={styles.legendItem}>
+                    <i className={styles.legendSafe} />
+                    {intl.formatMessage({
+                      defaultMessage: "Safe zone",
+                      description: "Legend label for the safe zone boundary.",
+                    })}
+                  </span>
+                  <span className={styles.legendItem}>
+                    <i className={styles.legendUnsafe} />
+                    {intl.formatMessage({
+                      defaultMessage: "Unsafe element",
+                      description: "Legend label for the unsafe element highlight.",
+                    })}
+                  </span>
+                </div>
+              </div>
+
+              <div className={styles.previewFrame}>
+                <svg
+                  className={styles.previewSvg}
+                  viewBox={`0 0 ${bleedResult.pageWidthPx} ${bleedResult.pageHeightPx}`}
+                  role="img"
+                  aria-label="Bleed safety preview"
+                  preserveAspectRatio="xMidYMid meet"
+                >
+                  <rect
+                    x="0"
+                    y="0"
+                    width={bleedResult.pageWidthPx}
+                    height={bleedResult.pageHeightPx}
+                    rx="18"
+                    fill="#fffaf5"
+                    stroke="#8b6a52"
+                    strokeWidth="8"
+                  />
+
+                  <rect
+                    x={bleedResult.bleedPx}
+                    y={bleedResult.bleedPx}
+                    width={Math.max(0, bleedResult.pageWidthPx - bleedResult.bleedPx * 2)}
+                    height={Math.max(0, bleedResult.pageHeightPx - bleedResult.bleedPx * 2)}
+                    rx="10"
+                    fill="none"
+                    stroke="#2f6df6"
+                    strokeWidth="6"
+                    strokeDasharray="24 14"
+                  />
+
+                  {bleedResult.elements.map((element, index) => {
+                    const unsafe = bleedResult.issues.some(
+                      (issue) =>
+                        issue.left === element.left &&
+                        issue.top === element.top &&
+                        issue.width === element.width &&
+                        issue.height === element.height,
+                    );
+
+                    return (
+                      <rect
+                        key={`${element.type}-${index}-${element.left}-${element.top}`}
+                        x={element.left}
+                        y={element.top}
+                        width={element.width}
+                        height={element.height}
+                        fill={unsafe ? "rgba(184, 49, 31, 0.16)" : "rgba(95, 87, 77, 0.12)"}
+                        stroke={unsafe ? "#b8311f" : "rgba(95, 87, 77, 0.45)"}
+                        strokeWidth={unsafe ? 8 : 4}
+                        rx="8"
+                      />
+                    );
+                  })}
+                </svg>
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        {bleedResult?.issues.length ? (
+          <div className={styles.error}>
+            {intl.formatMessage({
+              defaultMessage:
+                "Unsafe elements were found near the artboard edge. Check the console for the bounding boxes.",
+              description: "Message shown when bleed scan finds unsafe elements.",
+            })}
           </div>
         ) : null}
       </div>

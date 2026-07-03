@@ -134,6 +134,87 @@
   font-size: 16px;
 }
 
+.previewCard {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(51, 40, 29, 0.08);
+  box-shadow: 0 16px 32px rgba(51, 40, 29, 0.08);
+}
+
+.previewHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.previewKicker {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8b6a52;
+  font-weight: 800;
+}
+
+.previewHeader strong {
+  display: block;
+  font-size: 15px;
+  color: #1f1b17;
+}
+
+.previewLegend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #675d52;
+}
+
+.legendItem i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.legendPage {
+  background: #8b6a52;
+}
+
+.legendSafe {
+  background: #2f6df6;
+}
+
+.legendUnsafe {
+  background: #b8311f;
+}
+
+.previewFrame {
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(250, 245, 239, 0.95), rgba(245, 236, 226, 0.95));
+  border: 1px solid rgba(51, 40, 29, 0.08);
+}
+
+.previewSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 @media (max-width: 640px) {
   .shell {
     padding: 16px;
@@ -141,5 +222,13 @@
 
   .result {
     grid-template-columns: 1fr;
+  }
+
+  .previewHeader {
+    flex-direction: column;
+  }
+
+  .previewLegend {
+    justify-content: flex-start;
   }
 }
